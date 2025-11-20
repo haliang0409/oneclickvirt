@@ -2,9 +2,8 @@
 
 [![Build and Release oneclickvirt](https://github.com/oneclickvirt/oneclickvirt/actions/workflows/build.yml/badge.svg)](https://github.com/oneclickvirt/oneclickvirt/actions/workflows/build.yml) [![Build and Push Docker Images](https://github.com/oneclickvirt/oneclickvirt/actions/workflows/build_docker.yml/badge.svg)](https://github.com/oneclickvirt/oneclickvirt/actions/workflows/build_docker.yml)
 
-[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Foneclickvirt%2Foneclickvirt.svg?type=shield&issueType=license)](https://app.fossa.com/projects/git%2Bgithub.com%2Foneclickvirt%2Foneclickvirt?ref=badge_shield&issueType=license) [![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Foneclickvirt%2Foneclickvirt.svg?type=shield&issueType=security)](https://app.fossa.com/projects/git%2Bgithub.com%2Foneclickvirt%2Foneclickvirt?ref=badge_shield&issueType=security)
-
 一个可扩展的通用虚拟化管理平台，支持 LXD、Incus、Docker 和 Proxmox VE。
+基于 **Laravel 11 (PHP)** 和 **Vue 3** 重构，提供更强大的扩展性和稳定性。
 
 ## **语言**
 
@@ -14,263 +13,166 @@
 
 [www.spiritlhl.net](https://www.spiritlhl.net/guide/oneclickvirt/oneclickvirt_precheck.html)
 
-## 快速部署
+## 系统架构
 
-### 方式一：使用预构建镜像
+本项目采用微服务架构部署：
+- **Web**: Nginx 前端服务器
+- **API**: Laravel 11 后端 API
+- **SSH**: Workerman WebSocket 终端服务
+- **Queue**: 异步任务队列 (处理耗时虚拟化操作)
+- **MySQL**: 数据库服务
 
-使用已构建好的多架构镜像，会自动根据当前系统架构下载对应版本。
+## 极速上手 (Lazy Mode)
 
-**镜像标签说明：**
-
-| 镜像标签 | 说明 | 适用场景 |
-|---------|------|---------|
-| `spiritlhl/oneclickvirt:latest` | 一体化版本（内置数据库）最新版 | 快速部署 |
-| `spiritlhl/oneclickvirt:20251117` | 一体化版本特定日期版本 | 需要固定版本 |
-| `spiritlhl/oneclickvirt:no-db` | 独立数据库版本最新版 | 不内置数据库 |
-| `spiritlhl/oneclickvirt:no-db-20251117` | 独立数据库版本特定日期 | 不内置数据库 |
-
-所有镜像均支持 `linux/amd64` 和 `linux/arm64` 架构。
-
-<details>
-<summary>展开查看一体化版本（内置数据库）</summary>
-
-**基础使用（不配置域名）：**
+如果你想省事，直接复制下面的命令块在终端运行即可（确保已安装 Docker 和 Docker Compose）：
 
 ```bash
-docker run -d \
-  --name oneclickvirt \
-  -p 80:80 \
-  -v oneclickvirt-data:/var/lib/mysql \
-  -v oneclickvirt-storage:/app/storage \
-  --restart unless-stopped \
-  spiritlhl/oneclickvirt:latest
+# 1. 进入项目目录
+cd oneclickvirt
+
+# 2. 准备配置文件
+cd server_php && cp .env.example .env && cd ..
+
+# 3. 一键启动所有服务 (前端+后端+数据库)
+docker-compose -f docker-compose.php.yaml up -d --build
+
+# 4. 等待几秒后，执行初始化 (安装依赖、生成密钥、创建数据库)
+docker-compose -f docker-compose.php.yaml exec -T api composer install
+docker-compose -f docker-compose.php.yaml exec -T api php artisan key:generate
+docker-compose -f docker-compose.php.yaml exec -T api php artisan migrate --seed
+
+echo "部署完成！请访问: http://localhost:8888"
+echo "默认账号: admin"
+echo "默认密码: Admin123!@#"
 ```
 
-**配置域名访问：**
+## 详细部署说明
 
-如果你需要配置域名，需要设置 `FRONTEND_URL` 环境变量：
+### 1. 启动服务
+本项目包含完整的前后端环境：
+- **前端**: Vue 3 + Vite (自动构建并由 Nginx 托管)
+- **后端**: Laravel 11 (提供 API 和 SSH 服务)
+
+只需运行一个命令即可启动所有组件：
+```bash
+docker-compose -f docker-compose.php.yaml up -d --build
+```
+
+### 2. 访问信息
+- **Web 管理面板**: [http://localhost:8888](http://localhost:8888)
+- **API 接口地址**: [http://localhost:8888/api/v1](http://localhost:8888/api/v1)
+- **SSH 终端服务**: 端口 `8889` (WebSocket)
+
+### 3. 默认管理员
+- 用户名: `admin`
+- 密码: `Admin123!@#`
+
+## 常用维护命令
 
 ```bash
-docker run -d \
-  --name oneclickvirt \
-  -p 80:80 \
-  -e FRONTEND_URL="https://your-domain.com" \
-  -v oneclickvirt-data:/var/lib/mysql \
-  -v oneclickvirt-storage:/app/storage \
-  --restart unless-stopped \
-  spiritlhl/oneclickvirt:latest
+# 查看运行日志
+docker-compose -f docker-compose.php.yaml logs -f
+
+# 重启所有服务
+docker-compose -f docker-compose.php.yaml restart
+
+# 进入后端容器 (调试用)
+docker-compose -f docker-compose.php.yaml exec api bash
+
+# 停止服务
+docker-compose -f docker-compose.php.yaml down
 ```
 
-或者使用 GitHub Container Registry：
+## 功能特性
 
-```bash
-docker run -d \
-  --name oneclickvirt \
-  -p 80:80 \
-  -e FRONTEND_URL="https://your-domain.com" \
-  -v oneclickvirt-data:/var/lib/mysql \
-  -v oneclickvirt-storage:/app/storage \
+- **多虚拟化支持**: Docker, LXD, Incus, Proxmox VE
+- **Web 终端**: 基于 WebSocket 的实时 SSH 终端 (完美复刻)
+- **流量监控**: 实时流量统计与限制 (基于 vnstat)
+- **用户管理**: 多用户、配额限制、邀请码注册
+- **公告系统**: 系统公告发布
+- **异步任务**: 后台处理耗时操作，界面不卡顿
 
-  --restart unless-stopped \
-  ghcr.io/oneclickvirt/oneclickvirt:latest
-```
+## 开发指南
 
-</details>
+### 目录结构
 
-<details>
-<summary>展开查看独立数据库版本</summary>
+- `server_php/`: Laravel 后端源码
+- `web/`: Vue 3 前端源码
+- `deploy/`: 部署配置文件 (Nginx, Dockerfile)
 
-使用外部数据库，镜像更小，启动更快：
+## 环境变量说明
 
-```bash
-docker run -d \
-  --name oneclickvirt \
-  -p 80:80 \
-  -e FRONTEND_URL="https://your-domain.com" \
-  -e DB_HOST="your-mysql-host" \
-  -e DB_PORT="3306" \
-  -e DB_NAME="oneclickvirt" \
-  -e DB_USER="root" \
-  -e DB_PASSWORD="your-password" \
-  -v oneclickvirt-storage:/app/storage \
-  --restart unless-stopped \
-  spiritlhl/oneclickvirt:no-db
-```
+在 `server_php/.env` 文件中配置：
 
-**环境变量说明：**
-- `FRONTEND_URL`: 前端访问地址（必填，支持 http/https）
-- `DB_HOST`: 数据库主机地址
-- `DB_PORT`: 数据库端口（默认 3306）
-- `DB_NAME`: 数据库名称
-- `DB_USER`: 数据库用户名
+- `APP_URL`: 应用访问地址 (例如 http://localhost:8888)
+- `DB_HOST`: 数据库主机地址 (Docker 部署默认为 `mysql`)
+- `DB_PORT`: 数据库端口 (默认 3306)
+- `DB_DATABASE`: 数据库名称 (默认 oneclickvirt)
+- `DB_USERNAME`: 数据库用户名
 - `DB_PASSWORD`: 数据库密码
+- `FRONTEND_URL`: 前端访问地址 (用于 CORS 配置)
+- `SSH_SERVER_PORT`: SSH 终端服务端口 (默认 8889)
+- `SANCTUM_STATEFUL_DOMAINS`: 允许状态化认证的域名 (重要: 生产环境请修改为你的实际域名，例如 `example.com`，否则无法登录)
 
-</details>
+## 域名与 HTTPS 配置 (生产环境必读)
 
-> **说明**：`FRONTEND_URL` 用于配置前端访问地址，影响 CORS、OAuth2 回调等功能。系统会自动检测 HTTP/HTTPS 协议并调整相应配置，协议头可以是http或https。
+在生产环境使用域名 (如 `panel.example.com`) 时，**必须**正确配置以下项，否则会出现登录失败 (401/419 错误) 或 CSRF 错误。
 
-### 方式二：使用 Docker Compose
+### 1. 修改后端配置 (`server_php/.env`)
 
-<details>
-<summary>展开查看 Docker Compose 部署</summary>
+编辑 `server_php/.env` 文件，修改以下变量：
 
-使用 Docker Compose 可以一键部署完整的开发环境，采用**分容器部署**架构，包括独立的前端容器、后端容器和数据库容器：
+```dotenv
+# 你的完整访问地址 (包含协议)
+APP_URL=https://panel.example.com
 
-```bash
-git clone https://github.com/oneclickvirt/oneclickvirt.git
-cd oneclickvirt
-docker-compose up -d --build || docker compose up -d --build
+# 你的域名 (不带协议，不带端口)
+# 警告: 如果配置错误，登录 Cookie 将无法写入，导致无法登录
+SANCTUM_STATEFUL_DOMAINS=panel.example.com
+
+# (可选) 如果使用 HTTPS，建议开启
+# SESSION_SECURE_COOKIE=true
 ```
 
-**默认配置说明：**
+### 2. 配置反向代理 (推荐)
 
-- 前端服务：`http://localhost:8888`
-- 后端 API：通过前端代理访问
-- MySQL 数据库：端口 3306，数据库名 `oneclickvirt`，无密码
-- 数据持久化：
-  - 数据库数据：`./data/mysql`
-  - 应用存储：`./data/app/`
+本项目默认暴露 `8888` 端口提供 HTTP 服务。在生产环境中，建议在宿主机使用 Nginx 或 Caddy 反向代理到 `8888` 端口，并配置 SSL 证书。
 
-**初始化配置：**
+**Nginx 配置示例:**
 
-首次访问时会进入初始化界面，数据库配置请填写：
-- 数据库地址：`mysql`（容器名称，不是 127.0.0.1）
-- 数据库端口：`3306`
-- 数据库名称：`oneclickvirt`
-- 数据库用户：`root`
-- 数据库密码：留空（无密码）
+```nginx
+server {
+    listen 80;
+    server_name panel.example.com;
+    return 301 https://$host$request_uri;
+}
 
-**自定义端口（可选）：**
+server {
+    listen 443 ssl http2;
+    server_name panel.example.com;
 
-如果需要修改前端访问端口，编辑 `docker-compose.yaml` 文件中的 ports 配置：
+    ssl_certificate /path/to/cert.pem;
+    ssl_certificate_key /path/to/key.pem;
 
-```yaml
-services:
-  web:
-    ports:
-      - "你的端口:80"  # 例如 "80:80" 或 "8080:80"
+    location / {
+        proxy_pass http://127.0.0.1:8888;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        
+        # WebSocket 支持 (SSH 终端必须)
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+}
 ```
 
-**停止服务：**
+## 数据持久化
 
-```bash
-docker-compose down
-```
-
-**查看日志：**
-
-```bash
-docker-compose logs -f
-```
-
-**清理数据：**
-
-```bash
-docker-compose down
-rm -rf ./data
-```
-
-</details>
-
-### 方式三：自己编译打包
-
-<details>
-<summary>展开查看编译步骤</summary>
-
-如果需要修改源码或自定义构建：
-
-**一体化版本（内置数据库）：**
-
-```bash
-git clone https://github.com/oneclickvirt/oneclickvirt.git
-cd oneclickvirt
-docker build -t oneclickvirt .
-docker run -d \
-  --name oneclickvirt \
-  -p 80:80 \
-  -v oneclickvirt-data:/var/lib/mysql \
-  -v oneclickvirt-storage:/app/storage \
-  --restart unless-stopped \
-  oneclickvirt
-```
-
-**独立数据库版本：**
-
-```bash
-git clone https://github.com/oneclickvirt/oneclickvirt.git
-cd oneclickvirt
-docker build -f Dockerfile.no-db -t oneclickvirt:no-db .
-docker run -d \
-  --name oneclickvirt \
-  -p 80:80 \
-  -e FRONTEND_URL="https://your-domain.com" \
-  -e DB_HOST="your-mysql-host" \
-  -e DB_PORT="3306" \
-  -e DB_NAME="oneclickvirt" \
-  -e DB_USER="root" \
-  -e DB_PASSWORD="your-password" \
-  -v oneclickvirt-storage:/app/storage \
-  --restart unless-stopped \
-  oneclickvirt:no-db
-```
-
-</details>
-
-### 方式四：手动开发部署
-
-<details>
-<summary>展开查看开发部署步骤</summary>
-
-#### 环境要求
-
-* Go 1.24.5
-* Node.js 22+
-* MySQL 5.7+
-* npm 或 yarn
-
-#### 环境部署
-
-1. 构建前端
-```bash
-cd web
-npm i
-npm run serve
-```
-
-2. 构建后端
-```bash
-cd server
-go mod tidy
-go run main.go
-```
-
-3. 开发模式下不需要反代后端，vite已自带后端代理请求。
-
-5. 在mysql中创建一个空的数据库```oneclickvirt```，记录对应的账户和密码。
-
-6. 访问前端地址，自动跳转到初始化界面，填写数据库信息和相关信息，点击初始化。
-
-7. 完成初始化后会自动跳转到首页，可以开始开发测试了。
-
-#### 本地开发
-
-* 前端：[http://localhost:8080](http://localhost:8080)
-* 后端 API：[http://localhost:8888](http://localhost:8888)
-* API 文档：[http://localhost:8888/swagger/index.html](http://localhost:8888/swagger/index.html)
-
-</details>
-
-## 默认账户
-
-系统初始化后会生成以下默认账户：
-
-* 管理员账户：`admin / Admin123!@#`
-
-> 提示：请在首次登录后立即修改默认密码，修改密码应该在用户管理界面点击对应用户进行修改。
-
-## 配置文件
-
-主要配置文件位于 `server/config.yaml`
+- **数据库**: 使用 Docker 卷 `mysql_data` 持久化存储。
+- **应用数据**: 通过挂载 `./server_php` 目录，所有上传文件和日志存储在 `server_php/storage` 中。
 
 ## 致谢
 

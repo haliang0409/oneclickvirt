@@ -149,6 +149,11 @@ const connect = () => {
     host = `${window.location.hostname}:${serverPort}`
   }
   
+  // PHP Backend: WS runs on 8889
+  if (host.includes('8888')) {
+      host = host.replace('8888', '8889');
+  }
+  
   // 根据是否为管理员模式选择不同的API端点
   const apiPath = props.isAdmin 
     ? `/api/v1/admin/instances/${props.instanceId}/ssh`

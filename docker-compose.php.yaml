@@ -1,0 +1,92 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: deploy/nginx.dockerfile
+    container_name: web
+    ports:
+      - "8888:80"
+    networks:
+      - default
+
+  api:
+    build:
+      context: .
+      dockerfile: server_php/Dockerfile
+    container_name: api
+    # ports:
+    #   - "8889:8889" # Moved to ssh service
+    volumes:
+      - ./server_php:/var/www/html
+    depends_on:
+      - mysql
+    networks:
+      - default
+
+  ssh:
+    build:
+      context: .
+      dockerfile: server_php/Dockerfile
+    container_name: ssh
+    command: php artisan ssh:server
+    ports:
+      - "8889:8889"
+    volumes:
+      - ./server_php:/var/www/html
+      # Mount docker socket for docker provider if needed, though ssh server mainly connects to instances via IP
+      # But if we use local docker exec, we might need it. 
+      # The current implementation uses sshpass to connect to IP, so maybe not needed.
+      # But let's keep it consistent if api needs it.
+    depends_on:
+      - mysql
+    networks:
+      - default
+
+  mysql:
+    image: mariadb:10.11
+    container_name: mysql
+    restart: always
+    ports:
+      - "3306:3306"
+    environment:
+        MYSQL_ALLOW_EMPTY_PASSWORD:  "yes"
+        MYSQL_DATABASE: oneclickvirt
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - default
+
+  queue:
+    build:
+      context: .
+      dockerfile: server_php/Dockerfile
+    container_name: queue
+    command: php artisan queue:work
+    volumes:
+      - ./server_php:/var/www/html
+    depends_on:
+      - mysql
+    networks:
+      - default
+
+  ssh:
+    build:
+      context: .
+      dockerfile: server_php/Dockerfile
+    container_name: ssh
+    command: php artisan ssh:server --port=8889
+    ports:
+      - "8889:8889"
+    volumes:
+      - ./server_php:/var/www/html
+    depends_on:
+      - mysql
+    networks:
+      - default
+
+volumes:
+  mysql_data:
+
+networks:
+  default:
+    driver: bridge
